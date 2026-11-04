@@ -1,5 +1,5 @@
 diff --git a/guest/hals/ril/reference-ril/reference-ril.c b/guest/hals/ril/reference-ril/reference-ril.c
-index f3d01e4..ea838a2 100644
+index f3d01e4..58f20b9 100644
 --- a/guest/hals/ril/reference-ril/reference-ril.c
 +++ b/guest/hals/ril/reference-ril/reference-ril.c
 @@ -795,10 +795,20 @@ static void requestCallSelection(
@@ -178,6 +178,30 @@ index f3d01e4..ea838a2 100644
      return;
  
  error:
+@@ -2884,7 +2898,22 @@ static void requestSetupDataCall(void *data, size_t datalen, RIL_Token t)
+ 
+     return;
+ error:
+-    RIL_onRequestComplete(t, RIL_E_GENERIC_FAILURE, NULL, 0);
++    {
++        RIL_Data_Call_Response_v11 response;
++        memset(&response, 0, sizeof(response));
++        response.status = 0x1A /* PDP_FAIL_INSUFFICIENT_RESOURCES */;
++        response.suggestedRetryTime = -1;
++        response.cid = -1;
++        response.active = 0;
++        response.type = "";
++        response.ifname = "";
++        response.addresses = "";
++        response.dnses = "";
++        response.gateways = "";
++        response.pcscf = "";
++        response.mtu = 0;
++        RIL_onRequestComplete(t, RIL_E_SUCCESS, &response, sizeof(RIL_Data_Call_Response_v11));
++    }
+     at_response_free(p_response);
+ }
+ 
 diff --git a/guest/hals/rild/rild_cuttlefish.c b/guest/hals/rild/rild_cuttlefish.c
 index 49f34ec..5f8f6a3 100644
 --- a/guest/hals/rild/rild_cuttlefish.c

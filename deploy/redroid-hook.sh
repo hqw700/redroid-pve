@@ -93,6 +93,28 @@ if [ "$PHASE" = "post-start" ]; then
                 [ -z "$GW_VAL" ] || nsenter -t "$PID" -n ip route replace default via "$GW_VAL" dev "$DEV_NAME"
             fi
             echo "CT $VMID: wireless $DEV_NAME prepared (DHCP/static ready)" >> /tmp/pve-hook.log
+
+            # 后台守护：等待 Android boot_completed 后使能 Wi-Fi 并自动连接 VirtWifi 热点
+            (
+                set +e
+                echo "[$(date '+%Y-%m-%d %H:%M:%S')] CT $VMID: starting wireless self-healing daemon..." >> /tmp/pve-hook.log
+                for i in $(seq 1 45); do
+                    sleep 2
+                    RUN_STATE=$(lxc-info -n "$VMID" -s -H 2>/dev/null || true)
+                    [ "$RUN_STATE" = "RUNNING" ] || break
+
+                    BOOT=$(pct exec "$VMID" -- getprop sys.boot_completed 2>/dev/null || true)
+                    if [ "$BOOT" = "1" ]; then
+                        pct exec "$VMID" -- cmd wifi set-wifi-enabled enabled >/dev/null 2>&1
+                        pct exec "$VMID" -- cmd wifi connect-network VirtWifi open >/dev/null 2>&1
+                        STATUS=$(pct exec "$VMID" -- cmd wifi status 2>/dev/null || true)
+                        if echo "$STATUS" | grep -q 'Wifi is connected to "VirtWifi"' && echo "$STATUS" | grep -q 'IP: /'; then
+                            echo "[$(date '+%Y-%m-%d %H:%M:%S')] CT $VMID: VirtWifi connected successfully and IP acquired" >> /tmp/pve-hook.log
+                            break
+                        fi
+                    fi
+                done
+            ) </dev/null >/dev/null 2>&1 &
         elif [ "$IP_VAL" = dhcp ] || [[ "$IP_VAL" == */* ]]; then
             nsenter -t "$PID" -n ip link set "$DEV_NAME" up >> /tmp/pve-hook.log 2>&1 || true
             if [ "$IP_VAL" != dhcp ] && [ "$HOST_MANAGED" != 1 ]; then

@@ -1,0 +1,67 @@
+From 6b0a1d4a04781cf131e5f8f8b8a7c29d10e820a1 Mon Sep 17 00:00:00 2001
+From: huangqw <hqw700@qq.com>
+Date: Thu, 5 Nov 2026 18:03:00 +0800
+Subject: [PATCH] feat(wifi): enable emulator Wi-Fi HAL and wpa_supplicant for virt_wifi
+
+---
+ redroid.mk                         | 7 ++++++-
+ redroid_x86_64/BoardConfig.mk      | 5 +++++
+ redroid_x86_64_only/BoardConfig.mk | 5 +++++
+ 3 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/redroid.mk b/redroid.mk
+index 0c813c1..d809a06 100644
+--- a/redroid.mk
++++ b/redroid.mk
+@@ -60,10 +60,14 @@ PRODUCT_PACKAGES += \
+ 
+ # WiFi required by SystemUI
+ PRODUCT_PACKAGES += \
+-    android.hardware.wifi@1.0-service
++    android.hardware.wifi@1.0-service \
++    wpa_supplicant
+ 
+ PRODUCT_COPY_FILES += \
+     frameworks/native/data/etc/android.hardware.wifi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.xml \
++    device/google/cuttlefish/shared/config/wpa_supplicant.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/wpa_supplicant.rc \
++    external/wpa_supplicant_8/wpa_supplicant/wpa_supplicant_template.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/wpa_supplicant.conf \
++    device/google/cuttlefish/shared/config/wpa_supplicant_overlay.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/wpa_supplicant_overlay.conf \
+ 
+ 
+ # required HIDL
+@@ -98,6 +102,7 @@ PRODUCT_PACKAGES += android.hardware.bluetooth@1.1-service.sim
+ 
+ 
+ PRODUCT_SOONG_NAMESPACES += frameworks/av/services/audiopolicy/config
++PRODUCT_SOONG_NAMESPACES += device/generic/goldfish
+ # audio policy
+ PRODUCT_PACKAGES += \
+     audio_policy_configuration.xml \
+diff --git a/redroid_x86_64/BoardConfig.mk b/redroid_x86_64/BoardConfig.mk
+index d6fc67c..b9dfe59 100755
+--- a/redroid_x86_64/BoardConfig.mk
++++ b/redroid_x86_64/BoardConfig.mk
+@@ -26,3 +26,8 @@ BOARD_SYSTEMIMAGE_PARTITION_RESERVED_SIZE := 16777216
+ 
+ DEVICE_MANIFEST_FILE += device/redroid/manifest.xml
+ 
++
++# Wi-Fi (emulator HAL for virt_wifi)
++BOARD_WLAN_DEVICE           := emulator
++BOARD_WPA_SUPPLICANT_DRIVER := NL80211
++WPA_SUPPLICANT_VERSION      := VER_0_8_X
+diff --git a/redroid_x86_64_only/BoardConfig.mk b/redroid_x86_64_only/BoardConfig.mk
+index fa6252d..5a622a6 100755
+--- a/redroid_x86_64_only/BoardConfig.mk
++++ b/redroid_x86_64_only/BoardConfig.mk
+@@ -17,3 +17,8 @@ BOARD_SYSTEMIMAGE_PARTITION_RESERVED_SIZE := 16777216
+ 
+ DEVICE_MANIFEST_FILE += device/redroid/manifest.xml
+ 
++
++# Wi-Fi (emulator HAL for virt_wifi)
++BOARD_WLAN_DEVICE           := emulator
++BOARD_WPA_SUPPLICANT_DRIVER := NL80211
++WPA_SUPPLICANT_VERSION      := VER_0_8_X
+-- 
+2.34.1

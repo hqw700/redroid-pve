@@ -47,14 +47,38 @@ if [ "$PHASE" = "post-start" ]; then
 
     if [ -f "$CONF" ]; then
         echo "CT $VMID (PID $PID) 配置网络: IP=$IP_VAL GW=$GW_VAL" >> /tmp/pve-hook.log
-        if [ "$IP_VAL" = dhcp ] || [[ "$IP_VAL" == */* ]]; then
-            nsenter -t "$PID" -n ip link set eth0 up >> /tmp/pve-hook.log 2>&1 || true
+        DEV_NAME=$(echo "$NET0_LINE" | grep -o 'name=[^, ]*' | cut -d= -f2 || true)
+        [ -n "$DEV_NAME" ] || DEV_NAME="eth0"
+
+        if [ "$DEV_NAME" = "wlan0" ] || [ "$DEV_NAME" = "wlan" ]; then
+            echo "CT $VMID: initializing virt_wifi for $DEV_NAME..." >> /tmp/pve-hook.log
+            modprobe virt_wifi 2>/dev/null || true
+
+            if nsenter -t "$PID" -n ip link show "$DEV_NAME" >/dev/null 2>&1; then
+                nsenter -t "$PID" -n ip link set "$DEV_NAME" down
+                nsenter -t "$PID" -n ip addr flush dev "$DEV_NAME"
+                nsenter -t "$PID" -n ip link set "$DEV_NAME" name wlan_raw
+                nsenter -t "$PID" -n ip link set wlan_raw up
+                nsenter -t "$PID" -n ip link add link wlan_raw name "$DEV_NAME" type virt_wifi
+                nsenter -t "$PID" -n ip link set "$DEV_NAME" up
+            fi
+
+            if [ "$IP_VAL" != dhcp ] && [ "$HOST_MANAGED" != 1 ] && [[ "$IP_VAL" == */* ]]; then
+                if ! nsenter -t "$PID" -n ip rule show | grep -q '^9999:.*lookup main'; then
+                    nsenter -t "$PID" -n ip rule add pref 9999 table main
+                fi
+                nsenter -t "$PID" -n ip addr replace "$IP_VAL" dev "$DEV_NAME"
+                [ -z "$GW_VAL" ] || nsenter -t "$PID" -n ip route replace default via "$GW_VAL" dev "$DEV_NAME"
+            fi
+            echo "CT $VMID: virt_wifi $DEV_NAME prepared (DHCP/static ready)" >> /tmp/pve-hook.log
+        elif [ "$IP_VAL" = dhcp ] || [[ "$IP_VAL" == */* ]]; then
+            nsenter -t "$PID" -n ip link set "$DEV_NAME" up >> /tmp/pve-hook.log 2>&1 || true
             if [ "$IP_VAL" != dhcp ] && [ "$HOST_MANAGED" != 1 ]; then
                 if ! nsenter -t "$PID" -n ip rule show | grep -q '^9999:.*lookup main'; then
                     nsenter -t "$PID" -n ip rule add pref 9999 table main
                 fi
-                nsenter -t "$PID" -n ip addr replace "$IP_VAL" dev eth0
-                [ -z "$GW_VAL" ] || nsenter -t "$PID" -n ip route replace default via "$GW_VAL" dev eth0
+                nsenter -t "$PID" -n ip addr replace "$IP_VAL" dev "$DEV_NAME"
+                [ -z "$GW_VAL" ] || nsenter -t "$PID" -n ip route replace default via "$GW_VAL" dev "$DEV_NAME"
             fi
             echo "CT $VMID: network prepared (DHCP lifecycle belongs to Android; no host DHCP client)" >> /tmp/pve-hook.log
         fi

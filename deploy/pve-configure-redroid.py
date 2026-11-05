@@ -257,8 +257,8 @@ def require_dhcp_support(template, use_cache=True, cache_file=None):
 def configure_network(text, args=None):
     settings = net0_options(text)
     if settings.get('ip') == 'dhcp':
-        if settings.get('name') != 'eth0':
-            raise ValueError('ReDroid DHCP currently requires net0 name=eth0')
+        if settings.get('name') not in ('eth0', 'wlan0'):
+            raise ValueError('ReDroid DHCP currently requires net0 name=eth0 or name=wlan0')
         if settings.get('gw'):
             raise ValueError('DHCP obtains its gateway from the DHCP server; remove the static net0 gw setting')
         # Exactly one DHCP owner: Android's IpClient owns leases, DNS and routes.
@@ -326,8 +326,10 @@ def network_status(vmid, text, cellular_iface="rmnet0"):
     result['ethernet']['ipv4'] = list(result['ipv4'])
     result['ethernet']['gateway'] = result['gateway']
     if configured == 'dhcp':
+        iface = settings.get('name', 'eth0')
+        dumpsys_target = 'wifi' if iface.startswith('wlan') else 'ethernet'
         try:
-            response = subprocess.run(['pct', 'exec', str(vmid), '--', '/system/bin/dumpsys', 'ethernet'],
+            response = subprocess.run(['pct', 'exec', str(vmid), '--', '/system/bin/dumpsys', dumpsys_target],
                                       capture_output=True, text=True, timeout=5).stdout
         except subprocess.TimeoutExpired:
             response = ''  # Android services may still be starting; IP inspection remains useful.
@@ -339,6 +341,20 @@ def network_status(vmid, text, cellular_iface="rmnet0"):
                         result['dns'].append(parsed)
                 except ValueError:
                     pass
+        if not result['dns']:
+            try:
+                for prop in ('net.dns1', 'net.dns2', f'net.{iface}.dns1', f'net.{iface}.dns2'):
+                    dns_prop = subprocess.run(['pct', 'exec', str(vmid), '--', '/system/bin/getprop', prop],
+                                              capture_output=True, text=True, timeout=3).stdout.strip()
+                    if dns_prop:
+                        try:
+                            parsed = str(ipaddress.ip_address(dns_prop))
+                            if parsed not in result['dns']:
+                                result['dns'].append(parsed)
+                        except ValueError:
+                            pass
+            except Exception:
+                pass
     result['ethernet']['dns'] = list(result['dns'])
     result['ready'] = bool(result['ipv4'])
     result['ethernet']['ready'] = result['ready']

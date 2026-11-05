@@ -91,9 +91,21 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(runtime.render(result, options()), result)
 
     def test_dhcp_rejects_conflicting_gateway_and_unsupported_interface(self):
-        for network in ('name=eth0,ip=dhcp,gw=192.0.2.1', 'name=ens18,ip=dhcp'):
+        for network in ('name=eth0,ip=dhcp,gw=192.0.2.1', 'name=wlan0,ip=dhcp,gw=192.0.2.1', 'name=ens18,ip=dhcp'):
             with self.subTest(network=network), self.assertRaises(ValueError):
                 runtime.render('net0: ' + network + '\n', options())
+
+    def test_dhcp_accepts_wlan0_interface(self):
+        network = 'name=wlan0,bridge=vmbr0,firewall=0,ip=dhcp,type=veth'
+        rendered = runtime.render('net0: ' + network + '\n', options())
+        self.assertIn('name=wlan0', rendered)
+        self.assertIn('ip=dhcp', rendered)
+        self.assertIn('androidboot.redroid_net_mode=dhcp', rendered)
+
+    def test_static_wlan0_network_configuration_is_preserved(self):
+        original = 'net0: name=wlan0,bridge=vmbr0,ip=192.0.2.10/24,gw=192.0.2.1\n'
+        self.assertEqual(runtime.configure_network(original), original)
+        self.assertNotIn('host-managed', runtime.net0_options(runtime.render(original, options())))
 
     def test_native_dhcp_capability_check_rejects_old_images(self):
         with tempfile.TemporaryDirectory() as directory:

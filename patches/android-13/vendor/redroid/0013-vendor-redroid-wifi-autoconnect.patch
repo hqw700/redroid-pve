@@ -1,0 +1,39 @@
+From 7d8e2f1a04781cf131e5f8f8b8a7c29d10e820b2 Mon Sep 17 00:00:00 2001
+From: huangqw <hqw700@qq.com>
+Date: Thu, 5 Nov 2026 18:04:00 +0800
+Subject: [PATCH] feat(wifi): add wpa socket directories and autoconnect VirtWifi service
+
+---
+ redroid.common.rc | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/redroid.common.rc b/redroid.common.rc
+index f382f13..e1c1df7 100644
+--- a/redroid.common.rc
++++ b/redroid.common.rc
+@@ -73,6 +73,9 @@ on init
+ 
+ on post-fs-data
+     mkdir /data/vendor/modem 0770 radio radio
++    mkdir /data/vendor/wifi 0770 wifi wifi
++    mkdir /data/vendor/wifi/wpa 0770 wifi wifi
++    mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
+     # fix for static IP, must after post-fs-data and before netd
+     # rm apex config (use legacy path)
+     rm /data/misc/apexdata/com.android.tethering/misc/ethernet/ipconfig.txt
+@@ -95,3 +98,16 @@ service modem_simulator /system/bin/modem_simulator -sim_type=1
+     user radio
+     group radio system inet
+     capabilities NET_ADMIN
++
++service redroid-wifi-connect /system/bin/cmd wifi connect-network VirtWifi open
++    class late_start
++    user root
++    group system wifi
++    oneshot
++    disabled
++
++on property:sys.boot_completed=1
++    start redroid-wifi-connect
+-- 
+2.34.1

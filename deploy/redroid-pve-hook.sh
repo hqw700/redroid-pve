@@ -13,12 +13,28 @@ if [ "$HOOK_TYPE" = "start-host" ] || [ "$HOOK_TYPE" = "pre-start" ] || [ -n "$L
         NET0_LINE=$(sed '/^\[/,$d' "$CONF" | grep "^net0:" | head -n 1 || true)
         IP_VAL=$(echo "$NET0_LINE" | grep -o "ip=[^, ]*" | cut -d= -f2)
         GW_VAL=$(echo "$NET0_LINE" | grep -o "gw=[^, ]*" | cut -d= -f2)
+        DEV_NAME=$(echo "$NET0_LINE" | grep -o "name=[^, ]*" | cut -d= -f2)
+        [ -n "$DEV_NAME" ] || DEV_NAME="eth0"
         # 'dhcp' and 'manual' are PVE modes, not addresses for `ip addr add`.
         # Android owns DHCP. Never import a DHCP lease as a static address.
-        if [[ "$IP_VAL" == */* ]] && [[ ",$NET0_LINE," != *,host-managed=1,* ]]; then
-            nsenter -t "$LXC_PID" -n ip addr add "$IP_VAL" dev eth0 2>/dev/null || true
-            nsenter -t "$LXC_PID" -n ip link set eth0 up 2>/dev/null || true
-            [ -n "$GW_VAL" ] && nsenter -t "$LXC_PID" -n ip route add default via "$GW_VAL" dev eth0 2>/dev/null || true
+        if [ "$DEV_NAME" = "wlan0" ] || [ "$DEV_NAME" = "wlan" ]; then
+            modprobe virt_wifi 2>/dev/null || true
+            if nsenter -t "$LXC_PID" -n ip link show "$DEV_NAME" >/dev/null 2>&1; then
+                nsenter -t "$LXC_PID" -n ip link set "$DEV_NAME" down 2>/dev/null || true
+                nsenter -t "$LXC_PID" -n ip addr flush dev "$DEV_NAME" 2>/dev/null || true
+                nsenter -t "$LXC_PID" -n ip link set "$DEV_NAME" name wlan_raw 2>/dev/null || true
+                nsenter -t "$LXC_PID" -n ip link set wlan_raw up 2>/dev/null || true
+                nsenter -t "$LXC_PID" -n ip link add link wlan_raw name "$DEV_NAME" type virt_wifi 2>/dev/null || true
+                nsenter -t "$LXC_PID" -n ip link set "$DEV_NAME" up 2>/dev/null || true
+            fi
+            if [[ "$IP_VAL" == */* ]] && [[ ",$NET0_LINE," != *,host-managed=1,* ]]; then
+                nsenter -t "$LXC_PID" -n ip addr add "$IP_VAL" dev "$DEV_NAME" 2>/dev/null || true
+                [ -n "$GW_VAL" ] && nsenter -t "$LXC_PID" -n ip route add default via "$GW_VAL" dev "$DEV_NAME" 2>/dev/null || true
+            fi
+        elif [[ "$IP_VAL" == */* ]] && [[ ",$NET0_LINE," != *,host-managed=1,* ]]; then
+            nsenter -t "$LXC_PID" -n ip addr add "$IP_VAL" dev "$DEV_NAME" 2>/dev/null || true
+            nsenter -t "$LXC_PID" -n ip link set "$DEV_NAME" up 2>/dev/null || true
+            [ -n "$GW_VAL" ] && nsenter -t "$LXC_PID" -n ip route add default via "$GW_VAL" dev "$DEV_NAME" 2>/dev/null || true
         fi
         # 仅处理明确指定的蜂窝接口 (默认 rmnet0)，不再接管全部 net1-net9
         CELL_LINE=$(sed '/^\[/,$d' "$CONF" | grep -E 'name=rmnet0|name=rmnet' | head -n 1 || true)

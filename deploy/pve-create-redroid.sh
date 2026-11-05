@@ -2,7 +2,7 @@
 # Native PVE entry point. Runtime rules are owned by pve-configure-redroid.
 set -euo pipefail
 if [[ "${1:-}" == --help ]]; then
-    echo 'Usage: pve-create-redroid VMID IP/CIDR|dhcp [GATEWAY|-] [CORES] [MEMORY_MB] [SWAP_MB] [DISK_GB] [TEMPLATE] [UNPRIVILEGED=1] [GPU_MODE=host] [--no-start] [--storage STORAGE] [--bridge BRIDGE]'
+    echo 'Usage: pve-create-redroid VMID IP/CIDR|dhcp [GATEWAY|-] [CORES] [MEMORY_MB] [SWAP_MB] [DISK_GB] [TEMPLATE] [UNPRIVILEGED=1] [GPU_MODE=host] [--no-start] [--storage STORAGE] [--bridge BRIDGE] [--iface IFACE|--wlan]'
     echo 'DHCP example: pve-create-redroid 201 dhcp (use - as the gateway placeholder when supplying resource arguments)'
     exit 0
 fi
@@ -10,9 +10,12 @@ ARGS=()
 START=1
 STORAGE=${REDROID_PVE_STORAGE:-local-lvm}
 BRIDGE=${REDROID_PVE_BRIDGE:-vmbr0}
+IFACE="eth0"
 while (( $# )); do
     case "$1" in
         --no-start) START=0; shift ;;
+        --wlan) IFACE="wlan0"; shift ;;
+        --iface) IFACE="$2"; shift 2 ;;
         --storage|--bridge)
             option=$1
             [ "$#" -ge 2 ] || { echo "Missing value for $option" >&2; exit 1; }
@@ -54,7 +57,7 @@ if [ ! -f "$TEMPLATE" ] && [ -z "${8:-}" ]; then
 fi
 [ -f "$TEMPLATE" ] || { echo "Template not found: $TEMPLATE; download the image to PVE first" >&2; exit 1; }
 command -v pve-configure-redroid >/dev/null
-NET0="name=eth0,bridge=$BRIDGE,firewall=0,ip=$IP,type=veth"
+NET0="name=$IFACE,bridge=$BRIDGE,firewall=0,ip=$IP,type=veth"
 if [ "$IP" = dhcp ]; then
     # Validate support before allocating a disk or creating a CT.
     pve-configure-redroid --check-dhcp --template "$TEMPLATE"

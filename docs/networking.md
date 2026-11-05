@@ -94,6 +94,99 @@ PVE GUI 用户可先选择新版镜像创建停止的 CT，将 `net0` 设为 DHC
 
 本次验收镜像由此前已验证的 v0.0.2 模板替换新编译的 `ipconfigstore` 和 `services.jar` 后重新打包，移除了旧的 services 预编译缓存。镜像保存在构建机 `pve-build:/home/aosp/source/redroid13-pve/release/candidates/redroid13_x86_64_pve_template_network-api1_20261029.tar.zst`，配有同名 `.sha256` 文件。SHA256：`a24146e814beb7a27e5ae2094a76d2fb09bf326c6715639c820321378ef3747a`。这是验收候选产物，尚未发布为公开镜像，也没有替换既有模板或 `latest` 链接。
 
-2026-11-02 后续交付：v0.0.3 从完整构建的 system/vendor 打包，另行完成隔离 DHCP 获取、DNS、续租、过期、恢复与重启验收，见 [v0.0.3 发布说明](releases/v0.0.3.zh-CN.md)和[本轮证据](evidence/release-v0.0.3-2026-11-02.json)。上述候选镜像段落保留 2026-10-29 的历史状态。
 
-English summary: DHCP is owned by Android's native networking stack. Apply both patches 0007 and 0008, build ipconfigstore and services, and publish a matching image. The isolated PVE acceptance covered acquisition, DNS, renewal, expiry, recovery, reboot, stop cleanup and static IPv4 compatibility. Updating host scripts alone does not add DHCP support to an old image. The CloudPhone development tree now consumes these interfaces; deploy its matching backend and frontend separately.
+98: 2026-11-05 Wi-Fi 模式演进 (virt_wifi 与原生 wlan0 适配)：
+99: 支持在 PVE 侧直接将主网卡指定为 `name=wlan0`，替代默认的 `eth0`。结合 Linux 内核 `virt_wifi` 驱动与 Android 13 原生 Wi-Fi 栈，实现无缝虚拟无线局域网接入。详见下节“Wi-Fi (virt_wifi) 虚拟无线网络架构”。
+100: 
+101: ## Wi-Fi (virt_wifi) 虚拟无线网络架构
+102: 
+103: ### 1. 背景与技术痛点
+104: 传统 ReDroid 容器默认依赖单一以太网口 `eth0`。部分应用或游戏通过检测系统 Wi-Fi 状态（如 `WifiManager.isWifiEnabled()` 或活跃网络传输类型 `TRANSPORT_WIFI`）来判断运行环境。若仅具备以太网或移动数据，常导致功能受限或被识别为模拟器。
+105: 
+106: 在 PVE 原生容器环境下适配 Wi-Fi 的核心难点在于：
+107: 1. **内核与硬件解耦**：宿主机通常只有物理以太网卡或虚拟网桥（`vmbr0`），没有实体无线网卡。
+108: 2. **IP 残留与 ARP 冲突**：PVE 启动阶段会预先将 IP 绑定到容器的原始 veth 网卡上。若将该网卡重命名后直接加装无线网卡，容易导致两张网卡持有相同 IP 和同网段直连路由，导致数据包丢弃或 ARP 混乱。
+109: 3. **Wi-Fi HAL 动态加载与符号缺失**：Android 13 默认启用了多芯片动态加载机制（`WIFI_MULTIPLE_VENDOR_HALS`），在未指定底层板级驱动时，会动态扫描 `/vendor/etc/wifi/vendor_hals` 失败崩溃（`Can not initialize the vendor function pointer table`）。
+110: 4. **首次自动连接闭环**：新初始化的 Android 系统不会主动连接未配置过的开放热点，需要服务触发首次握手。
+111: 
+112: ### 2. 总体架构与解决方案
+113: 
+114: ```
+115: +-------------------------------------------------------------------------+
+116: | PVE Host (Linux 6.x)                                                    |
+117: |   Bridge: vmbr0 (提供局域网接入与 DHCP 服务)                                |
+118: +-------------------------------------------------------------------------+
+119:                                     |
+120:                                (veth pair)
+121:                                     v
+122: +-------------------------------------------------------------------------+
+123: | ReDroid Container Network Namespace                                     |
+124: |                                                                         |
+125: |   [1. PVE 初始接入]                                                     |
+126: |      net0 (name=wlan0, type=veth)                                       |
+127: |            |                                                            |
+128: |            |  redroid-hook.sh (post-start):                             |
+129: |            |  1) ip addr flush dev wlan0 (清除残留 IP 防止 ARP 冲突)      |
+130: |            |  2) ip link set wlan0 name wlan_raw (重命名为二层承载底板)   |
+131: |            v                                                            |
+132: |      wlan_raw (纯二层以太底板)                                            |
+133: |            ^                                                            |
+134: |            | (virt_wifi 驱动封装, 虚拟 802.11 报文转换)                   |
+135: |            v                                                            |
+136: |      wlan0 (type virt_wifi, 无线网络接口)                                |
+137: |            ^                                                            |
+138: |            | wpa_supplicant (-Dnl80211 -iwlan0)                         |
+139: |            | android.hardware.wifi@1.0-service (libwifi-hal-emu)        |
+140: |            v                                                            |
+141: |   [2. Android Wi-Fi 子系统]                                              |
+142: |      - 扫描发现模拟接入点: "VirtWifi" (OPEN)                               |
+143: |      - boot_completed: 触发 cmd wifi connect-network VirtWifi open       |
+144: |      - IpClient: 在 wlan0 接口执行标准 DHCP 握手，获得 IP/DNS/路由        |
+145: +-------------------------------------------------------------------------+
+146: ```
+147: 
+148: ### 3. 核心改进点与补丁规范
+149: 
+150: 1. **内核级无线仿真 (`virt_wifi`)**：
+151:    - 宿主机加载 `virt_wifi` 与 `mac80211_hwsim` 内核模块。
+152:    - 钩子脚本在 `post-start` 执行：
+153:      ```bash
+154:      nsenter -t "$PID" -n ip link set "$DEV_NAME" down
+155:      nsenter -t "$PID" -n ip addr flush dev "$DEV_NAME"
+156:      nsenter -t "$PID" -n ip link set "$DEV_NAME" name wlan_raw
+157:      nsenter -t "$PID" -n ip link set wlan_raw up
+158:      nsenter -t "$PID" -n ip link add link wlan_raw name "$DEV_NAME" type virt_wifi
+159:      nsenter -t "$PID" -n ip link set "$DEV_NAME" up
+160:      ```
+161: 2. **Wi-Fi HAL 静态内联与命名空间解隔离 (`0012-device-redroid-enable-wifi-emulator.patch`)**：
+162:    - 在 `BoardConfig.mk` 声明：
+163:      ```makefile
+164:      BOARD_WLAN_DEVICE           := emulator
+165:      BOARD_WPA_SUPPLICANT_DRIVER := NL80211
+166:      WPA_SUPPLICANT_VERSION      := VER_0_8_X
+167:      ```
+168:    - 在 `redroid.mk` 补充 Soong 命名空间导入：
+169:      ```makefile
+170:      PRODUCT_SOONG_NAMESPACES += device/generic/goldfish
+171:      ```
+172:      使 `libwifi-hal` 在静态编译期正确解析并内联 `libwifi-hal-emu`，彻底消除了动态寻找 `vendor_hals` 的错误。
+173:    - 引入 `wpa_supplicant` 及 Cuttlefish 专用的 `wpa_supplicant.rc`。
+174: 3. **开机自连与权限目录 (`0013-vendor-redroid-wifi-autoconnect.patch`)**：
+175:    - 在 `redroid.common.rc` 的 `post-fs-data` 初始化 `/data/vendor/wifi/wpa/sockets` 权限目录。
+176:    - 注册 `redroid-wifi-connect` 单次服务，于 `sys.boot_completed=1` 触发 `cmd wifi connect-network VirtWifi open`。
+177: 4. **PVE 运行时与命令行参数原生支持**：
+178:    - `pve-create-redroid` 增加 `--wlan` 与 `--iface IFACE` 参数，直接生成 `name=wlan0` 的 CT 配置。
+179:    - `pve-configure-redroid.py` 放宽校验，支持 `name=wlan0` 的 DHCP 与静态 IP 配置，`network_status` 自适应查询 `dumpsys wifi` 及 `net.wlan0.dns`。
+180: 
+181: ### 4. 使用方式
+182: 
+183: ```bash
+184: # 创建以 wlan0 为主网卡的 ReDroid CT 容器
+185: pve-create-redroid 217 dhcp - 4 4096 0 32 /var/lib/vz/template/cache/redroid13_intel_latest.tar.zst --wlan
+186: 
+187: # 查看网络状态
+188: pve-configure-redroid 217 --network-status
+189: ```
+190: 
+191: English summary: DHCP is owned by Android's native networking stack. Apply both patches 0007 and 0008, build ipconfigstore and services, and publish a matching image. The isolated PVE acceptance covered acquisition, DNS, renewal, expiry, recovery, reboot, stop cleanup and static IPv4 compatibility. Updating host scripts alone does not add DHCP support to an old image. The CloudPhone development tree now consumes these interfaces; deploy its matching backend and frontend separately.
+

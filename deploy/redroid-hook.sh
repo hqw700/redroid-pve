@@ -51,17 +51,39 @@ if [ "$PHASE" = "post-start" ]; then
         [ -n "$DEV_NAME" ] || DEV_NAME="eth0"
 
         if [ "$DEV_NAME" = "wlan0" ] || [ "$DEV_NAME" = "wlan" ]; then
-            echo "CT $VMID: initializing virt_wifi for $DEV_NAME..." >> /tmp/pve-hook.log
-            modprobe virt_wifi 2>/dev/null || true
+            echo "CT $VMID: initializing mac80211_hwsim radio for $DEV_NAME..." >> /tmp/pve-hook.log
+            modprobe mac80211_hwsim radios=32 2>/dev/null || true
 
+            # 清理 PVE 预创建的虚拟以太 veth，释放网卡名
             if nsenter -t "$PID" -n ip link show "$DEV_NAME" >/dev/null 2>&1; then
-                nsenter -t "$PID" -n ip link set "$DEV_NAME" down
-                nsenter -t "$PID" -n ip addr flush dev "$DEV_NAME"
-                nsenter -t "$PID" -n ip link set "$DEV_NAME" name wlan_raw
-                nsenter -t "$PID" -n ip link set wlan_raw up
-                nsenter -t "$PID" -n ip link add link wlan_raw name "$DEV_NAME" type virt_wifi
-                nsenter -t "$PID" -n ip link set "$DEV_NAME" up
+                nsenter -t "$PID" -n ip link set "$DEV_NAME" down 2>/dev/null || true
+                nsenter -t "$PID" -n ip addr flush dev "$DEV_NAME" 2>/dev/null || true
+                nsenter -t "$PID" -n ip link del "$DEV_NAME" 2>/dev/null || true
             fi
+            nsenter -t "$PID" -n ip link del wlan_raw 2>/dev/null || true
+
+            # 若容器内尚未挂载无线物理设备，从宿主机分配一个可用的空闲 hwsim phy
+            if ! nsenter -t "$PID" -n iw dev 2>/dev/null | grep -q "Interface $DEV_NAME"; then
+                FREE_PHY_ENTRY=$(iw dev 2>/dev/null | awk '/^phy#/ {phy=$1} /Interface/ {iface=$2; if (iface != "wlo1") print phy, iface}' | while read p ifc; do
+                    if ! iw dev "$ifc" info 2>/dev/null | grep -q "type AP"; then
+                        echo "$p $ifc"
+                        break
+                    fi
+                done)
+
+                if [ -n "$FREE_PHY_ENTRY" ]; then
+                    RAW_PHY=$(echo "$FREE_PHY_ENTRY" | awk '{print $1}')
+                    FREE_PHY="${RAW_PHY#phy#}"
+                    PHY_IFACE=$(echo "$FREE_PHY_ENTRY" | awk '{print $2}')
+                    echo "CT $VMID: assigning phy$FREE_PHY ($PHY_IFACE) to netns $PID..." >> /tmp/pve-hook.log
+                    iw phy "phy$FREE_PHY" set netns "$PID" 2>/dev/null || true
+                    if [ -n "$PHY_IFACE" ]; then
+                        nsenter -t "$PID" -n ip link set "$PHY_IFACE" name "$DEV_NAME" 2>/dev/null || true
+                    fi
+                fi
+            fi
+
+            nsenter -t "$PID" -n ip link set "$DEV_NAME" up 2>/dev/null || true
 
             if [ "$IP_VAL" != dhcp ] && [ "$HOST_MANAGED" != 1 ] && [[ "$IP_VAL" == */* ]]; then
                 if ! nsenter -t "$PID" -n ip rule show | grep -q '^9999:.*lookup main'; then
@@ -70,7 +92,7 @@ if [ "$PHASE" = "post-start" ]; then
                 nsenter -t "$PID" -n ip addr replace "$IP_VAL" dev "$DEV_NAME"
                 [ -z "$GW_VAL" ] || nsenter -t "$PID" -n ip route replace default via "$GW_VAL" dev "$DEV_NAME"
             fi
-            echo "CT $VMID: virt_wifi $DEV_NAME prepared (DHCP/static ready)" >> /tmp/pve-hook.log
+            echo "CT $VMID: wireless $DEV_NAME prepared (DHCP/static ready)" >> /tmp/pve-hook.log
         elif [ "$IP_VAL" = dhcp ] || [[ "$IP_VAL" == */* ]]; then
             nsenter -t "$PID" -n ip link set "$DEV_NAME" up >> /tmp/pve-hook.log 2>&1 || true
             if [ "$IP_VAL" != dhcp ] && [ "$HOST_MANAGED" != 1 ]; then

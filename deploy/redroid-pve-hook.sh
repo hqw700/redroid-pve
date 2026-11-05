@@ -18,15 +18,34 @@ if [ "$HOOK_TYPE" = "start-host" ] || [ "$HOOK_TYPE" = "pre-start" ] || [ -n "$L
         # 'dhcp' and 'manual' are PVE modes, not addresses for `ip addr add`.
         # Android owns DHCP. Never import a DHCP lease as a static address.
         if [ "$DEV_NAME" = "wlan0" ] || [ "$DEV_NAME" = "wlan" ]; then
-            modprobe virt_wifi 2>/dev/null || true
+            modprobe mac80211_hwsim radios=32 2>/dev/null || true
             if nsenter -t "$LXC_PID" -n ip link show "$DEV_NAME" >/dev/null 2>&1; then
                 nsenter -t "$LXC_PID" -n ip link set "$DEV_NAME" down 2>/dev/null || true
                 nsenter -t "$LXC_PID" -n ip addr flush dev "$DEV_NAME" 2>/dev/null || true
-                nsenter -t "$LXC_PID" -n ip link set "$DEV_NAME" name wlan_raw 2>/dev/null || true
-                nsenter -t "$LXC_PID" -n ip link set wlan_raw up 2>/dev/null || true
-                nsenter -t "$LXC_PID" -n ip link add link wlan_raw name "$DEV_NAME" type virt_wifi 2>/dev/null || true
-                nsenter -t "$LXC_PID" -n ip link set "$DEV_NAME" up 2>/dev/null || true
+                nsenter -t "$LXC_PID" -n ip link del "$DEV_NAME" 2>/dev/null || true
             fi
+            nsenter -t "$LXC_PID" -n ip link del wlan_raw 2>/dev/null || true
+
+            if ! nsenter -t "$LXC_PID" -n iw dev 2>/dev/null | grep -q "Interface $DEV_NAME"; then
+                FREE_PHY_ENTRY=$(iw dev 2>/dev/null | awk '/^phy#/ {phy=$1} /Interface/ {iface=$2; if (iface != "wlo1") print phy, iface}' | while read p ifc; do
+                    if ! iw dev "$ifc" info 2>/dev/null | grep -q "type AP"; then
+                        echo "$p $ifc"
+                        break
+                    fi
+                done)
+
+                if [ -n "$FREE_PHY_ENTRY" ]; then
+                    RAW_PHY=$(echo "$FREE_PHY_ENTRY" | awk '{print $1}')
+                    FREE_PHY="${RAW_PHY#phy#}"
+                    PHY_IFACE=$(echo "$FREE_PHY_ENTRY" | awk '{print $2}')
+                    iw phy "phy$FREE_PHY" set netns "$LXC_PID" 2>/dev/null || true
+                    if [ -n "$PHY_IFACE" ]; then
+                        nsenter -t "$LXC_PID" -n ip link set "$PHY_IFACE" name "$DEV_NAME" 2>/dev/null || true
+                    fi
+                fi
+            fi
+            nsenter -t "$LXC_PID" -n ip link set "$DEV_NAME" up 2>/dev/null || true
+
             if [[ "$IP_VAL" == */* ]] && [[ ",$NET0_LINE," != *,host-managed=1,* ]]; then
                 nsenter -t "$LXC_PID" -n ip addr add "$IP_VAL" dev "$DEV_NAME" 2>/dev/null || true
                 [ -n "$GW_VAL" ] && nsenter -t "$LXC_PID" -n ip route add default via "$GW_VAL" dev "$DEV_NAME" 2>/dev/null || true

@@ -17,7 +17,7 @@
 
 ---
 
-See the [maintainer documentation (Chinese)](docs/README.md) for architecture, runtime APIs, native PVE troubleshooting, controller integration, and development/release procedures. Coding agents should read [AGENTS.md](AGENTS.md). The current runtime is API 1 / 1.1.1; image versions are independent. The v0.0.3 template below includes the matching DHCP patches. Updating the host runtime does not add DHCP support to an older image.
+See the [maintainer documentation (Chinese)](docs/README.md) for architecture, runtime APIs, native PVE troubleshooting, controller integration, and development/release procedures. Coding agents should read [AGENTS.md](AGENTS.md). The current runtime is API 1 / 1.2.0; image versions are independent. The v0.0.4 template below includes the matching DHCP, cellular, and virtual Wi-Fi patches. Updating the host runtime does not add new network capabilities to an older image.
 
 You can also use [ScrcpyOverWebRTC (the CloudPhone console)](https://github.com/hqw700/ScrcpyOverWebRTC) to provision native PVE cloud phones and control them from a browser. See “Provisioning and browser control with CloudPhone” below.
 
@@ -48,13 +48,13 @@ Log into your PVE host (as root) and download the pre-built, highly compressed t
 ```bash
 cd /var/lib/vz/template/cache/
 
-# Download the v0.0.3 Android 13 x86_64 template image (~623 MiB)
-wget https://github.com/hqw700/redroid-pve/releases/download/v0.0.3/redroid13_x86_64_pve_template_v0.0.3.tar.zst
-wget https://github.com/hqw700/redroid-pve/releases/download/v0.0.3/redroid13_x86_64_pve_template_v0.0.3.tar.zst.sha256
-sha256sum -c redroid13_x86_64_pve_template_v0.0.3.tar.zst.sha256
+# Download the v0.0.4 Android 13 x86_64 template image (~639 MiB)
+wget https://github.com/hqw700/redroid-pve/releases/download/v0.0.4/redroid13_x86_64_pve_template_v0.0.4.tar.zst
+wget https://github.com/hqw700/redroid-pve/releases/download/v0.0.4/redroid13_x86_64_pve_template_v0.0.4.tar.zst.sha256
+sha256sum -c redroid13_x86_64_pve_template_v0.0.4.tar.zst.sha256
 ```
 
-v0.0.3 uses runtime 1.1.1 / API 1. See the [release notes](docs/releases/v0.0.3.en.md) for changes, acceptance and known limitations. WebView rendering fails with the default unprivileged GID mapping; GPU/Bluetooth startup crashes were also observed.
+v0.0.4 uses runtime 1.2.0 / API 1. See the [release notes](docs/releases/v0.0.4.en.md) for changes and acceptance.
 
 ---
 
@@ -63,7 +63,7 @@ v0.0.3 uses runtime 1.1.1 / API 1. See the [release notes](docs/releases/v0.0.3.
 Clone this repository on your PVE host and run the one-click initializer:
 
 ```bash
-git clone --branch v0.0.3 https://github.com/hqw700/redroid-pve.git /root/redroid-pve
+git clone --branch v0.0.4 https://github.com/hqw700/redroid-pve.git /root/redroid-pve
 cd /root/redroid-pve
 ./deploy/install-hooks.sh
 ```
@@ -83,10 +83,10 @@ Run the creation command with your desired VMID, static IP/CIDR, and gateway (**
 ```bash
 # Syntax: pve-create-redroid <VMID> <StaticIP/CIDR> <Gateway> [Cores] [RAM_MB] [Swap_MB] [Disk_GB] [Template] [Unprivileged]
 # Example 1: Create CT 201 in Unprivileged Mode (unprivileged: 1, default)
-pve-create-redroid 201 192.168.100.201/24 192.168.100.1 8 4096 1024 32 /var/lib/vz/template/cache/redroid13_x86_64_pve_template_v0.0.3.tar.zst
+pve-create-redroid 201 192.168.100.201/24 192.168.100.1 8 4096 1024 32 /var/lib/vz/template/cache/redroid13_x86_64_pve_template_v0.0.4.tar.zst
 
 # Example 2: Create CT 201 in Privileged Mode (unprivileged: 0, for special kernel pass-through)
-pve-create-redroid 201 192.168.100.201/24 192.168.100.1 8 4096 1024 32 /var/lib/vz/template/cache/redroid13_x86_64_pve_template_v0.0.3.tar.zst 0
+pve-create-redroid 201 192.168.100.201/24 192.168.100.1 8 4096 1024 32 /var/lib/vz/template/cache/redroid13_x86_64_pve_template_v0.0.4.tar.zst 0
 ```
 
 The command starts the CT and polls Android readiness. Actual startup time depends on the image, host and resources; verify `sys.boot_completed=1`. Read the PVE task log on failure instead of automatically deleting an existing CT.
@@ -135,7 +135,7 @@ This project maintains the Android/PVE runtime rules. CloudPhone owns resource o
 
 ![CloudPhone device list and WebRTC browser control](assets/cloudphone-web-control.png)
 
-These screenshots show an actual console. Nodes, addresses, resources and display settings are examples; console presets and native script defaults are managed separately. Screen previews do not establish acceptance for every application or hardware combination. See the [release notes](docs/releases/v0.0.3.en.md) for the tested scope.
+These screenshots show an actual console. Nodes, addresses, resources and display settings are examples; console presets and native script defaults are managed separately. Screen previews do not establish acceptance for every application or hardware combination. See the [release notes](docs/releases/v0.0.4.en.md) for the tested scope.
 
 ---
 
@@ -190,7 +190,7 @@ lxc.init.cmd: /init androidboot.hardware=redroid androidboot.redroid_gpu_mode=gu
 
 | Android Version | API Level | x86_64 | ARM64 | Status |
 | :---: | :---: | :---: | :---: | :---: |
-| **Android 13** | API 33 | ✅ Supported (Unprivileged) | 🔄 Planned | **See v0.0.3 acceptance scope** |
+| **Android 13** | API 33 | ✅ Supported (Unprivileged) | 🔄 Planned | **See v0.0.4 acceptance scope** |
 | **Android 11** | API 30 | 🔄 Adapting | 🔄 Planned | Best for ultra-low memory |
 | **Android 14** | API 34 | 🔄 Planned | 🔄 Planned | Modern compatibility |
 | **Android 15** | API 35 | ⏳ Evaluating | ⏳ Evaluating | Cutting edge |

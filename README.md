@@ -17,7 +17,7 @@
 
 ---
 
-维护与接手文档见 [文档入口](docs/README.md)，包括架构、运行接口、原生 PVE 排障、管理台接入和开发发布；AI 编程代理先读 [AGENTS.md](AGENTS.md)。当前运行时为 API 1 / 1.1.1，镜像版本独立管理；下方 v0.0.3 模板已包含配套 DHCP 补丁，旧镜像不会因升级宿主运行时而自动获得 DHCP 支持。
+维护与接手文档见 [文档入口](docs/README.md)，包括架构、运行接口、原生 PVE 排障、管理台接入和开发发布；AI 编程代理先读 [AGENTS.md](AGENTS.md)。当前运行时为 API 1 / 1.2.0，镜像版本独立管理；下方 v0.0.4 模板已包含配套 DHCP、蜂窝移动网络与虚拟 Wi-Fi 补丁，旧镜像不会因升级宿主运行时而自动获得新网络支持。
 
 也可以搭配 [ScrcpyOverWebRTC（CloudPhone 管理台）](https://github.com/hqw700/ScrcpyOverWebRTC)，通过网页开通 PVE 原生云手机并进行投屏与操作，流程见下方“CloudPhone 管理台开通与网页控制”。
 
@@ -47,13 +47,13 @@
 # 登录 PVE 宿主机 (root 权限)
 cd /var/lib/vz/template/cache/
 
-# 下载发布的 v0.0.3 Android 13 x86_64 模板镜像 (约 623 MiB)
-wget https://github.com/hqw700/redroid-pve/releases/download/v0.0.3/redroid13_x86_64_pve_template_v0.0.3.tar.zst
-wget https://github.com/hqw700/redroid-pve/releases/download/v0.0.3/redroid13_x86_64_pve_template_v0.0.3.tar.zst.sha256
-sha256sum -c redroid13_x86_64_pve_template_v0.0.3.tar.zst.sha256
+# 下载发布的 v0.0.4 Android 13 x86_64 模板镜像 (约 639 MiB)
+wget https://github.com/hqw700/redroid-pve/releases/download/v0.0.4/redroid13_x86_64_pve_template_v0.0.4.tar.zst
+wget https://github.com/hqw700/redroid-pve/releases/download/v0.0.4/redroid13_x86_64_pve_template_v0.0.4.tar.zst.sha256
+sha256sum -c redroid13_x86_64_pve_template_v0.0.4.tar.zst.sha256
 ```
 
-v0.0.3 使用运行时 1.1.1 / API 1；变更、验收范围与已知限制见[中文发布说明](docs/releases/v0.0.3.zh-CN.md)。默认非特权映射下 WebView 沙箱 GID 超出范围，页面渲染尚未通过；另有 GPU/蓝牙启动崩溃记录。
+v0.0.4 使用运行时 1.2.0 / API 1；变更与验收范围见[中文发布说明](docs/releases/v0.0.4.zh-CN.md)。
 
 ---
 
@@ -63,7 +63,7 @@ v0.0.3 使用运行时 1.1.1 / API 1；变更、验收范围与已知限制见[�
 
 ```bash
 # 克隆仓库
-git clone --branch v0.0.3 https://github.com/hqw700/redroid-pve.git /root/redroid-pve
+git clone --branch v0.0.4 https://github.com/hqw700/redroid-pve.git /root/redroid-pve
 
 # 执行一键加固与环境初始化
 cd /root/redroid-pve
@@ -85,10 +85,10 @@ cd /root/redroid-pve
 ```bash
 # 语法: pve-create-redroid <容器VMID> <静态IP/掩码> <默认网关> [CPU核数] [内存MB] [SwapMB] [磁盘GB] [模板路径] [非特权标志]
 # 示例 1：默认以非特权模式 (unprivileged: 1) 创建 CT 201
-pve-create-redroid 201 192.168.100.201/24 192.168.100.1 8 4096 1024 32 /var/lib/vz/template/cache/redroid13_x86_64_pve_template_v0.0.3.tar.zst
+pve-create-redroid 201 192.168.100.201/24 192.168.100.1 8 4096 1024 32 /var/lib/vz/template/cache/redroid13_x86_64_pve_template_v0.0.4.tar.zst
 
 # 示例 2：以特权模式 (unprivileged: 0) 创建（若需要直通特殊内核节点）
-pve-create-redroid 201 192.168.100.201/24 192.168.100.1 8 4096 1024 32 /var/lib/vz/template/cache/redroid13_x86_64_pve_template_v0.0.3.tar.zst 0
+pve-create-redroid 201 192.168.100.201/24 192.168.100.1 8 4096 1024 32 /var/lib/vz/template/cache/redroid13_x86_64_pve_template_v0.0.4.tar.zst 0
 ```
 
 命令会启动容器并轮询 Android 开机状态，实际耗时取决于镜像、主机和资源，以 `sys.boot_completed=1` 为准。失败时先查看 PVE 任务日志，不要据此自动删除已有 CT。
@@ -137,7 +137,7 @@ scrcpy -s 192.168.100.201:5555
 
 ![CloudPhone 虚机列表和 WebRTC 浏览器控制界面](assets/cloudphone-web-control.png)
 
-截图由实际管理台提供，节点、地址、资源和显示参数仅为示例；管理台预设与原生脚本默认值分别管理。画面展示不代表所有应用或硬件组合均已验收，兼容范围仍以[版本发布说明](docs/releases/v0.0.3.zh-CN.md)为准。
+截图由实际管理台提供，节点、地址、资源和显示参数仅为示例；管理台预设与原生脚本默认值分别管理。画面展示不代表所有应用或硬件组合均已验收，兼容范围仍以[版本发布说明](docs/releases/v0.0.4.zh-CN.md)为准。
 
 ---
 
@@ -200,7 +200,7 @@ lxc.init.cmd: /init androidboot.hardware=redroid androidboot.redroid_gpu_mode=gu
 
 | Android 版本 | API 级别 | x86_64 架构 | ARM64 架构 | 状态 |
 | :---: | :---: | :---: | :---: | :---: |
-| **Android 13** | API 33 | ✅ 官方支持 (支持非特权) | 🔄 规划中 | **验收范围见 v0.0.3 发布说明** |
+| **Android 13** | API 33 | ✅ 官方支持 (支持非特权) | 🔄 规划中 | **验收范围见 v0.0.4 发布说明** |
 | **Android 11** | API 30 | 🔄 适配中 | 🔄 规划中 | 极低内存挂机首选 |
 | **Android 14** | API 34 | 🔄 规划中 | 🔄 规划中 | 高版本兼容性首选 |
 | **Android 15** | API 35 | ⏳ 评估中 | ⏳ 评估中 | 前沿特性跟进 |

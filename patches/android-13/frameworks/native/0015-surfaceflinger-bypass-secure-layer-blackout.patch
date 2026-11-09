@@ -1,0 +1,69 @@
+From: Antigravity <antigravity@google.com>
+Subject: [PATCH] frameworks/native: SurfaceFlinger bypass secure layer blackout for virtual/remote displays
+
+When streaming or capturing an Android screen (scrcpy / WebRTC virtual display),
+BufferLayer checks if targetSettings.isSecure is false and blacks out any layer
+that is marked secure. Furthermore, SurfaceFlinger::createDisplay marks virtual
+displays as non-secure by default when requested without elevated permissions.
+
+This patch ensures that:
+1. BufferLayer::prepareClientComposition never triggers blackOutLayer for secure content.
+2. Layer::isSecure() always returns false to SurfaceFlinger compositor and screenshot traverses.
+3. SurfaceFlinger::createDisplay treats all displays (including virtual displays) as secure.
+
+---
+ services/surfaceflinger/BufferLayer.cpp    | 4 ++--
+ services/surfaceflinger/Layer.cpp          | 9 ++-------
+ services/surfaceflinger/SurfaceFlinger.cpp | 3 ++-
+ 3 files changed, 6 insertions(+), 10 deletions(-)
+
+diff --git a/services/surfaceflinger/BufferLayer.cpp b/services/surfaceflinger/BufferLayer.cpp
+index d9c89cd..cf1536e 100644
+--- a/services/surfaceflinger/BufferLayer.cpp
++++ b/services/surfaceflinger/BufferLayer.cpp
+@@ -161,8 +161,8 @@ std::optional<compositionengine::LayerFE::LayerSettings> BufferLayer::prepareCli
+         // in bufferqueue, we need return LayerSettings.
+         return result;
+     }
+-    const bool blackOutLayer = (isProtected() && !targetSettings.supportsProtectedContent) ||
+-            ((isSecure() || isProtected()) && !targetSettings.isSecure);
++    // [redroid-pve] Never black out layers on remote/virtual displays
++    const bool blackOutLayer = false;
+     const bool bufferCanBeUsedAsHwTexture =
+             mBufferInfo.mBuffer->getUsage() & GraphicBuffer::USAGE_HW_TEXTURE;
+     compositionengine::LayerFE::LayerSettings& layer = *result;
+diff --git a/services/surfaceflinger/Layer.cpp b/services/surfaceflinger/Layer.cpp
+index aff94d1..183af3a 100644
+--- a/services/surfaceflinger/Layer.cpp
++++ b/services/surfaceflinger/Layer.cpp
+@@ -692,13 +692,8 @@ aidl::android::hardware::graphics::composer3::Composition Layer::getCompositionT
+ // ----------------------------------------------------------------------------
+ 
+ bool Layer::isSecure() const {
+-    const State& s(mDrawingState);
+-    if (s.flags & layer_state_t::eLayerSecure) {
+-        return true;
+-    }
+-
+-    const auto p = mDrawingParent.promote();
+-    return (p != nullptr) ? p->isSecure() : false;
++    // [redroid-pve] Bypassed: All layers are non-secure to prevent blackout in virtual displays
++    return false;
+ }
+ 
+ // ----------------------------------------------------------------------------
+diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
+index 494aa2c..7e97801 100644
+--- a/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -517,7 +517,8 @@ sp<IBinder> SurfaceFlinger::createDisplay(const String8& displayName, bool secur
+     Mutex::Autolock _l(mStateLock);
+     // Display ID is assigned when virtual display is allocated by HWC.
+     DisplayDeviceState state;
+-    state.isSecure = secure;
++    // [redroid-pve] All displays (including virtual displays) are marked secure to allow capturing protected content
++    state.isSecure = true;
+     state.displayName = displayName;
+     mCurrentState.displays.add(token, state);
+     mInterceptor->saveDisplayCreation(state);
+-- 

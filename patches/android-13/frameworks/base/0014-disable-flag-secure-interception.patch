@@ -1,0 +1,81 @@
+From: Antigravity <antigravity@google.com>
+Subject: [PATCH] frameworks/base: disable FLAG_SECURE interception to prevent remote black screen
+
+In cloudphone / remote display environments (such as redroid-pve with scrcpy or WebRTC),
+applications using FLAG_SECURE (e.g. login screens, payment, banking apps) trigger
+virtual display capture protection, causing the remote stream to go completely black.
+
+This patch disables FLAG_SECURE enforcement in:
+1. Window.java: strips FLAG_SECURE when application sets/adds window flags or attributes.
+2. SurfaceView.java: ignores setSecure(true) requests.
+3. WindowState.java: isSecureLocked() returns false unconditionally.
+
+---
+ core/java/android/view/SurfaceView.java                    | 7 ++-----
+ core/java/android/view/Window.java                         | 6 ++++++
+ services/core/java/com/android/server/wm/WindowState.java | 6 ++----
+ 3 files changed, 10 insertions(+), 9 deletions(-)
+
+diff --git a/core/java/android/view/SurfaceView.java b/core/java/android/view/SurfaceView.java
+index 0927bc7b..c9aab67e 100644
+--- a/core/java/android/view/SurfaceView.java
++++ b/core/java/android/view/SurfaceView.java
+@@ -688,11 +688,8 @@ public class SurfaceView extends View implements ViewRootImpl.SurfaceChangedCall
+      * @param isSecure True if the surface view is secure.
+      */
+     public void setSecure(boolean isSecure) {
+-        if (isSecure) {
+-            mSurfaceFlags |= SurfaceControl.SECURE;
+-        } else {
+-            mSurfaceFlags &= ~SurfaceControl.SECURE;
+-        }
++        // [redroid-pve] force non-secure
++        mSurfaceFlags &= ~SurfaceControl.SECURE;
+     }
+ 
+     private void updateOpaqueFlag() {
+diff --git a/core/java/android/view/Window.java b/core/java/android/view/Window.java
+index 293f9082..299cb14f 100644
+--- a/core/java/android/view/Window.java
++++ b/core/java/android/view/Window.java
+@@ -1279,8 +1279,10 @@ public abstract class Window {
+      * @see #clearFlags
+      */
+     public void setFlags(int flags, int mask) {
++        flags &= ~WindowManager.LayoutParams.FLAG_SECURE;
+         final WindowManager.LayoutParams attrs = getAttributes();
+         attrs.flags = (attrs.flags&~mask) | (flags&mask);
++        attrs.flags &= ~WindowManager.LayoutParams.FLAG_SECURE;
+         mForcedWindowFlags |= mask;
+         dispatchWindowAttributesChanged(attrs);
+     }
+@@ -1436,7 +1438,11 @@ public abstract class Window {
+      *          current values.
+      */
+     public void setAttributes(WindowManager.LayoutParams a) {
++        if (a != null) {
++            a.flags &= ~WindowManager.LayoutParams.FLAG_SECURE;
++        }
+         mWindowAttributes.copyFrom(a);
++        mWindowAttributes.flags &= ~WindowManager.LayoutParams.FLAG_SECURE;
+         dispatchWindowAttributesChanged(mWindowAttributes);
+     }
+ 
+diff --git a/services/core/java/com/android/server/wm/WindowState.java b/services/core/java/com/android/server/wm/WindowState.java
+index 0169387c..56f64241 100644
+--- a/services/core/java/com/android/server/wm/WindowState.java
++++ b/services/core/java/com/android/server/wm/WindowState.java
+@@ -2020,10 +2020,8 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+     }
+ 
+     boolean isSecureLocked() {
+-        if ((mAttrs.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0) {
+-            return true;
+-        }
+-        return !DevicePolicyCache.getInstance().isScreenCaptureAllowed(mShowUserId);
++        // [redroid-pve] Bypassed: Never mark window as secure to prevent remote black screen
++        return false;
+     }
+ 
+     /**
+-- 

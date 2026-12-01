@@ -208,8 +208,18 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn('[snap_init]\nlxc.init.cmd: /init old=1', result)
         self.assertIn('lxc.prlimit.nice: 40', result)
         self.assertIn('/dev/uinput', result)
+        self.assertIn('/dev/fuse dev/fuse none bind,optional,create=file', result)
         self.assertNotIn('/var/lib/cloudphone', result)
         self.assertNotIn('androidboot.redroid_gpu_node=', result)
+
+    def test_unprivileged_profile_rebuilds_fuse_mount(self):
+        # /dev/fuse is in the managed sources set, so a hand-written mount is
+        # filtered out; the unprivileged profile must re-emit it on every run.
+        original = 'unprivileged: 1\nlxc.mount.entry: /dev/fuse dev/fuse none bind,optional,create=file 0 0\n'
+        result = runtime.render(original, options())
+        self.assertEqual(result.count('lxc.mount.entry: /dev/fuse '), 1)
+        self.assertIn('/dev/fuse dev/fuse none bind,optional,create=file 0 0', result)
+        self.assertEqual(result, runtime.render(result, options()))
 
     def test_mode_matches_existing_ct_and_host_profile(self):
         result = runtime.render('unprivileged: 0\n', options(gpu_mode='host'))

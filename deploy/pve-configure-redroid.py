@@ -403,8 +403,8 @@ def profile(args, unprivileged, extra):
                   "lxc.idmap: g 0 100000 1000000"]
         for major in (1, 5, 10, 226, 248):
             lines.append(f"lxc.cgroup2.devices.allow: c {major}:* rwm")
-        for device in ("null", "zero", "random", "urandom", "tty", "kmsg", "uinput"):
-            optional = "optional," if device == "uinput" else ""
+        for device in ("null", "zero", "random", "urandom", "tty", "kmsg", "uinput", "fuse"):
+            optional = "optional," if device in ("uinput", "fuse") else ""
             lines.append(f"lxc.mount.entry: /dev/{device} dev/{device} none bind,{optional}create=file 0 0")
     else:
         lines.append("lxc.cgroup2.devices.allow: a")

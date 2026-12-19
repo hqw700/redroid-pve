@@ -17,7 +17,7 @@
 
 ---
 
-See the [maintainer documentation (Chinese)](docs/README.md) for architecture, runtime APIs, native PVE troubleshooting, controller integration, and development/release procedures. Coding agents should read [AGENTS.md](AGENTS.md). The current runtime is API 1 / 1.2.0; image versions are independent. The v0.0.4 template below includes the matching DHCP, cellular, and virtual Wi-Fi patches. Updating the host runtime does not add new network capabilities to an older image.
+See the [maintainer documentation (Chinese)](docs/README.md) for architecture, runtime APIs, native PVE troubleshooting, controller integration, and development/release procedures. Coding agents should read [AGENTS.md](AGENTS.md). The current runtime is API 1 / 1.2.1; image versions are independent. The v0.0.4 template below includes the matching DHCP, cellular, and virtual Wi-Fi patches. Updating the host runtime does not add new network capabilities to an older image.
 
 You can also use [ScrcpyOverWebRTC (the CloudPhone console)](https://github.com/hqw700/ScrcpyOverWebRTC) to provision native PVE cloud phones and control them from a browser. See “Provisioning and browser control with CloudPhone” below.
 
@@ -73,6 +73,8 @@ cd /root/redroid-pve
 > 2. Deploys security hooks that shield PVE's `pmxcfs` FUSE and prevent Android from suspending the physical host;
 > 3. Installs `pve-create-redroid` into `/usr/local/bin`.
 > 4. Loads the kernel's `binder_linux` module, verifies BinderFS and enables loading at boot; fails explicitly if the running kernel lacks support.
+>
+> Runtime 1.2.1 adds removal support. From the complete new bundle, preview with `sudo ./deploy/uninstall-hooks.sh --dry-run`, then omit `--dry-run` to proceed. The v0.0.4 tag above lacks the uninstaller. For older installs use `--legacy --dry-run` first. Any dependent CT, including stopped CTs, blocks removal. See [recovery notes](docs/operations.md#卸载与恢复).
 
 ---
 

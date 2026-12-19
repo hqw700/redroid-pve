@@ -125,7 +125,7 @@ python3 deploy/pve-configure-redroid.py --version
 git diff --check -- . ':!patches/**' ':!docs/evidence/**'
 ```
 
-当前测试覆盖配置幂等、快照和第三方挂载保留、特权模式、参数/Hook 冲突、VMID 防覆盖、no-start、版本、设备权限及 DHCP 关键行为。安装器测试在非 Linux 上跳过，应明确报告跳过项。
+当前测试覆盖配置幂等、快照和第三方挂载保留、特权模式、参数/Hook 冲突、VMID 防覆盖、no-start、版本、设备权限及 DHCP 关键行为。安装和卸载测试使用临时文件系统及模拟的 pvesh，可在 macOS 或 Linux 运行。测试不得连接真实宿主执行写操作。另在 PVE 节点使用只读预检核对绑定，实际卸载回归应使用可回收的专用环境。
 
 真实 PVE 验收按变更选取：
 

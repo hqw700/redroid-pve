@@ -7,7 +7,7 @@
 - 原生 PVE 用户下载匹配镜像、安装官方运行时后，应能直接创建、启停和管理 Android CT，不依赖 CloudPhone、WebRTC 或 Agent。
 - Android 补丁、基础设备、GPU、网络、FUSE/电源保护、启动兼容规则由本仓库维护。新增规则应修改上游源码和测试，不能只修消费方生成目录或某台机器上的脚本。
 - 第三方管理台通过 PVE 管理资源和任务，调用本仓库的配置接口，仅维护自身 Agent、连接配置及挂载权限。参见 [管理台接入](docs/integrations.md)。
-- 当前运行接口为 API 1，运行脚本版本为 1.1.1；以 `deploy/VERSION` 和实际 `--version` 为准。镜像、运行时与管理台版本分别记录，不把脚本升级等同于镜像升级。
+- 当前运行接口为 API 1，运行脚本版本为 1.2.1；以 `deploy/VERSION` 和实际 `--version` 为准。镜像、运行时与管理台版本分别记录，不把脚本升级等同于镜像升级。
 
 ## 修改入口
 
@@ -15,7 +15,7 @@
 | --- | --- |
 | 官方配置、参数校验、配置迁移、状态接口 | `deploy/pve-configure-redroid.py` |
 | 原生创建、存储/网桥选择、启动等待 | `deploy/pve-create-redroid.sh` |
-| 官方命令与 Hook 安装 | `deploy/install-hooks.sh` |
+| 官方命令与 Hook 安装与清除 | `deploy/install-hooks.sh`、`deploy/uninstall-hooks.sh` |
 | PVE 生命周期和静态网络准备 | `deploy/redroid-hook.sh` |
 | LXC 挂载阶段、设备与宿主保护 | `deploy/redroid-pve-hook.sh` |
 | Android 行为、用户命名空间兼容、DHCP | `patches/android-13/<AOSP 项目>/` |

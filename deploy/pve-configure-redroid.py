@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 API_VERSION = 1
-RUNTIME_VERSION = "1.2.0"
+RUNTIME_VERSION = "1.2.1"
 BINDER_FILESYSTEMS = Path("/proc/filesystems")
 BINDER_AUTOLOAD = Path("/etc/modules-load.d/redroid-pve.conf")
 SUBUID_PATH = Path("/etc/subuid")

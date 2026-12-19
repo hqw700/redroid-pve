@@ -22,7 +22,7 @@
 | 类型 | 当前状态与依据 |
 | --- | --- |
 | 运行接口 | API 1；`pve-configure-redroid --version` |
-| 宿主运行脚本 | 1.2.0；`deploy/VERSION` 与 Python `RUNTIME_VERSION` |
+| 宿主运行脚本 | 1.2.1；`deploy/VERSION` 与 Python `RUNTIME_VERSION` |
 | Android 镜像 | 单独构建和发布；DHCP 要求 network API 1 与 0007、0008 配套补丁，蜂窝要求 0010/0011，Wi-Fi 要求 0012/0013 |
 
 API 1 的旧运行时可能没有 DHCP 或多网络接口，接入方还要检查运行时版本和实际镜像能力。旧的静态网络镜像不会因升级宿主脚本而自动支持新网络特性。

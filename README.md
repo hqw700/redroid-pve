@@ -17,7 +17,7 @@
 
 ---
 
-维护与接手文档见 [文档入口](docs/README.md)，包括架构、运行接口、原生 PVE 排障、管理台接入和开发发布；AI 编程代理先读 [AGENTS.md](AGENTS.md)。当前运行时为 API 1 / 1.2.0，镜像版本独立管理；下方 v0.0.4 模板已包含配套 DHCP、蜂窝移动网络与虚拟 Wi-Fi 补丁，旧镜像不会因升级宿主运行时而自动获得新网络支持。
+维护与接手文档见 [文档入口](docs/README.md)，包括架构、运行接口、原生 PVE 排障、管理台接入和开发发布；AI 编程代理先读 [AGENTS.md](AGENTS.md)。当前运行时为 API 1 / 1.2.1，镜像版本独立管理；下方 v0.0.4 模板已包含配套 DHCP、蜂窝移动网络与虚拟 Wi-Fi 补丁，旧镜像不会因升级宿主运行时而自动获得新网络支持。
 
 也可以搭配 [ScrcpyOverWebRTC（CloudPhone 管理台）](https://github.com/hqw700/ScrcpyOverWebRTC)，通过网页开通 PVE 原生云手机并进行投屏与操作，流程见下方“CloudPhone 管理台开通与网页控制”。
 
@@ -75,6 +75,8 @@ cd /root/redroid-pve
 > 2. 部署关键的安全加固挂载 Hook（杜绝容器破坏 PVE 宿主机 `pmxcfs` 或休眠物理机）；
 > 3. 安装 `pve-create-redroid` 到系统命令路径。
 > 4. 加载内核自带的 `binder_linux`，确认 BinderFS 可用并配置开机加载；内核缺少支持时明确失败。
+>
+> 从运行时 1.2.1 起，先在同一套新版脚本中运行 `sudo ./deploy/uninstall-hooks.sh --dry-run`，核对后去掉 `--dry-run` 执行。上面的 v0.0.4 标签未包含卸载器。旧版本清理和共享配置保护见[卸载与恢复](docs/operations.md#卸载与恢复)。
 
 ---
 

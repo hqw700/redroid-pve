@@ -21,6 +21,15 @@ def options(**changes):
 
 
 class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        # prepare_host also writes subordinate mappings. Never use the runner's /etc.
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        mapping = patch.multiple(runtime, SUBUID_PATH=Path(work.name) / 'subuid',
+                                 SUBGID_PATH=Path(work.name) / 'subgid')
+        mapping.start()
+        self.addCleanup(mapping.stop)
+
     def test_host_check_is_read_only_and_observes_binderfs(self):
         with tempfile.TemporaryDirectory() as directory:
             filesystem = Path(directory) / 'filesystems'
@@ -275,38 +284,6 @@ class RuntimeTests(unittest.TestCase):
             self.assertIn('configure 202 --gpu-mode guest --json', calls)
             self.assertNotIn('pct start', calls)
             self.assertNotIn('pct destroy', calls)
-
-    @unittest.skipUnless(__import__('sys').platform.startswith('linux'), 'PVE installer uses Linux Bash')
-    def test_installer_preserves_existing_storage_contents(self):
-        import os
-        import shutil
-        with tempfile.TemporaryDirectory() as directory:
-            directory = Path(directory)
-            for source in (ROOT / 'deploy').iterdir():
-                if source.is_file():
-                    shutil.copy2(source, directory / source.name)
-            storage = directory / 'storage.cfg'
-            storage.write_text('dir: local\n    path ' + str(directory / 'vz') + '\n    content images,rootdir,iso,vztmpl,backup\n')
-            script = (directory / 'install-hooks.sh').read_text().replace('/etc/pve/storage.cfg', str(storage))
-            for path in ['/usr/local/bin', '/usr/local/share/redroid-pve', '/usr/share/lxc/hooks']:
-                script = script.replace(path, str(directory) + path)
-            (directory / 'install-hooks.sh').write_text(script)
-            filesystem = directory / 'filesystems'
-            filesystem.write_text('nodev\tbinder\n')
-            profile = directory / 'pve-configure-redroid.py'
-            profile.write_text(profile.read_text().replace('Path("/proc/filesystems")', 'Path(' + repr(str(filesystem)) + ')')
-                               .replace('Path("/etc/modules-load.d/redroid-pve.conf")', 'Path(' + repr(str(directory / 'redroid-pve.conf')) + ')')
-                               .replace('os.geteuid()', '0'))
-            mockbin = directory / 'mockbin'
-            mockbin.mkdir()
-            for name, content in [('id', 'echo 0'), ('pvesm', 'echo "$*" >> "' + str(directory / 'storage-calls') + '"')]:
-                path = mockbin / name
-                path.write_text('#!/bin/sh\n' + content + '\n')
-                path.chmod(0o755)
-            env = dict(os.environ, PATH=str(directory / 'usr/local/bin') + ':' + str(mockbin) + ':' + os.environ['PATH'])
-            subprocess.run(['bash', str(directory / 'install-hooks.sh')], env=env, check=True, capture_output=True)
-            self.assertIn('backup,images,iso,rootdir,snippets,vztmpl', (directory / 'storage-calls').read_text())
-            self.assertTrue((directory / 'vz/snippets/redroid-hook.sh').is_file())
 
     def test_version_is_machine_readable_and_matches_bundle(self):
         import json

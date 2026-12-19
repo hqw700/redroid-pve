@@ -115,8 +115,10 @@ chmod +x sbin/entrypoint.sh
 
 # 3. 归档与 Zstandard 压缩
 echo "--> 4. 生成带扩展属性的 tar.zst 模板 (zstd -T0 -19)..."
-tar --xattrs -c -C "${TMP_ROOTFS}" . | zstd -T0 -19 -o "${TAR_ZST_FILE}"
-ln -sf "$(basename "${TAR_ZST_FILE}")" "${LATEST_LINK}"
+tar --xattrs -c -C "${TMP_ROOTFS}" . | zstd -T0 -19 -f -o "${TAR_ZST_FILE}"
+if [ "${UPDATE_LATEST:-1}" != "0" ]; then
+    ln -sf "$(basename "${TAR_ZST_FILE}")" "${LATEST_LINK}"
+fi
 
 # 4. 清理临时解包目录
 echo "--> 5. 清理临时解包目录..."
@@ -136,8 +138,12 @@ echo "============================================================"
 if ssh -o BatchMode=yes -o ConnectTimeout=3 pve-155h "test -d /var/lib/vz/template/cache" 2>/dev/null; then
     echo "--> 正在分发模板至 PVE 宿主机 (pve-155h)..."
     scp "${TAR_ZST_FILE}" pve-155h:/var/lib/vz/template/cache/
-    ssh pve-155h "ln -sf $(basename "${TAR_ZST_FILE}") /var/lib/vz/template/cache/redroid13_intel_latest.tar.zst"
-    echo "[SUCCESS] 模板已成功同步至 PVE 宿主机: /var/lib/vz/template/cache/redroid13_intel_latest.tar.zst"
+    if [ "${UPDATE_LATEST:-1}" != "0" ]; then
+        ssh pve-155h "ln -sf $(basename "${TAR_ZST_FILE}") /var/lib/vz/template/cache/redroid13_intel_latest.tar.zst"
+        echo "[SUCCESS] 模板已成功同步至 PVE 宿主机: /var/lib/vz/template/cache/redroid13_intel_latest.tar.zst"
+    else
+        echo "[SUCCESS] 测试模板已分发至 PVE 宿主机: /var/lib/vz/template/cache/$(basename "${TAR_ZST_FILE}") (已保持现有 latest 软链接不变)"
+    fi
 else
     echo "[INFO] 未检测到 pve-155h 直连，请手动复制模板至 PVE 宿主机的 /var/lib/vz/template/cache/ 目录"
 fi
